@@ -3,8 +3,9 @@
 A private, phone-friendly student portal built for a small Hong Kong DSE English tutorial practice. A working example of how independent tutors can give every student a personal learning home without buying an expensive learning-management system.
 
 **Live demo (login required):** https://kristine-dse-english.vercel.app
-demo name: Demo
-demo username: s6.dedemo
+
+- demo name: Demo
+- demo username: s6.dedemo
 
 ## Why this exists
 
