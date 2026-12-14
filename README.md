@@ -1,19 +1,16 @@
 # Kristine's DSE English Student Portal ★
 
-A private, phone-friendly student portal built for a small Hong Kong DSE English tutorial practice. A working example of how independent tutors can give every student a personal learning home without buying an expensive learning-management system. Feel free to reach out if you want a similar portal built :D
+A private, phone-friendly student portal built for a small Hong Kong DSE English tutorial practice — and a working example of how independent tutors can give every student a personal learning home without buying an expensive learning-management system.
 
 **Live demo (login required):** https://kristine-dse-english.vercel.app
 
-- demo name: Demo
-- demo username: s6.dedemo
-
 ## Why this exists
 
-Independent DSE tutors usually run their practice across scattered chat threads, shared drives and spreadsheets. Notes get buried, feedback is hard to find again, meeting links are resent before every lesson, and homework arrives in five different places. Worse, the obvious fixes, namely a shared folder, a group chat, a public page, expose one student's private feedback and progress to everyone else.
+Independent DSE tutors usually run their practice across scattered chat threads, shared drives and spreadsheets. Notes get buried, feedback is hard to find again, meeting links are resent before every lesson, and homework arrives in five different places. Worse, the obvious fixes — a shared folder, a group chat, a public page — expose one student's private feedback and progress to everyone else.
 
-This portal solves that with one link and one private account per student:
+This portal solves that with **one link and one private account per student**:
 
-- The teacher pre-registers each student with a hard-to-guess username. The student types their name and that username (no password, no email, no Google login) and instantly opens only their own records, on any device.
+- The teacher pre-registers each student with a hard-to-guess username. The student types their name and that username — no password, no email, no Google login — and instantly opens only their own records, on any device.
 - Privacy is enforced in the database, not just hidden in the interface. Supabase Row Level Security (RLS) means a student cannot read another student's notes, feedback, meeting link or homework even by guessing IDs or changing URLs. This was verified with a two-dummy-student privacy test before real students were invited.
 
 ## What it does
@@ -24,6 +21,7 @@ This portal solves that with one link and one private account per student:
 - **Homework** — assignments with due dates; submit writing, a link or a file, resubmit to update, and see the teacher's comment and reviewed status
 - **My notes** — searchable notes/resources, visible only to the right audience (all students, S4/S5/S6 only, or one student)
 - **My feedback** — private feedback history with score, strengths, corrections, next targets and marked work
+- **About** — the teacher's introduction: background, results, teaching approach, experience and lesson arrangements (no prices)
 - **Three languages** — 简体中文 / 繁體中文 / English switcher (bottom-right, remembered per device), because Hong Kong classrooms are multilingual
 
 ### For the teacher
@@ -33,8 +31,9 @@ This portal solves that with one link and one private account per student:
 - **Homework** — assign to one student or everyone, review submissions, comment, mark reviewed; an email notification arrives on every submission/resubmission
 - **Notes** — publish by audience (all / S4 / S5 / S6 / individual) with links and private file uploads
 - **Feedback** — structured, private, per student
+- **About** — preview of the teacher introduction students see
 
-Deliberately removed after real use: schedule tab, next-lesson boxes, reschedule requests and the self-study tab. A small practice does not need a calendar system but it needs the few things students actually open every week, done privately and well.
+Deliberately removed after real use: schedule tab, next-lesson boxes, reschedule requests and the self-study tab. A small practice does not need a calendar system — it needs the few things students actually open every week, done privately and well.
 
 ## How it works
 
@@ -49,7 +48,7 @@ Supabase
   └─ Edge Function + database webhook → Resend email on homework submission
 ```
 
-- **Username-as-key login.** The teacher creates the username; knowing it is what opens the record, so usernames are hard to guess (e.g. `amy.chan.7k2`), given privately, and can be reset by the teacher to sign out all devices. This trades password friction, which is the number-one reason students never log in, for a secret only the student and teacher share.
+- **Username-as-key login.** The teacher creates the username; knowing it is what opens the record, so usernames are hard to guess (e.g. `amy.chan.7k2`), given privately, and can be reset by the teacher to sign out all devices. This trades password friction — the number-one reason students never log in — for a secret only the student and teacher share.
 - **RLS as the privacy boundary.** Every table has policies keyed to the signed-in student's record and form level. Group notes check the student's exact form level (S4/S5/S6) in both the database and file-storage policies.
 - **Near-zero running cost.** Free tiers of Vercel, Supabase and Resend comfortably serve a practice of around ten students, so the portal costs the tutor nothing to keep online.
 - **Phone-first.** Responsive layout, large tap targets and a language switcher, because students open it on their phones between lessons.
@@ -84,7 +83,7 @@ cp .env.example .env.local   # fill in your Supabase URL + publishable key
 npm run dev
 ```
 
-1. Create a Supabase project and run `supabase/schema.sql` plus the files in `supabase/migration-*.sql` in the SQL Editor.
+1. Create a Supabase project and run `supabase/schema.sql`, then every file in `supabase/migration-*.sql`, in the SQL Editor. All of them are required: the portal reads countdown dates from `portal_settings` and note audiences from `resources.audience`.
 2. Add your teacher email to `public.teacher_emails` before first sign-in.
 3. In Supabase Auth: enable anonymous sign-ins and email magic links, disable third-party providers, set Site URL / redirect URLs to your deployed domain.
 4. Deploy to Vercel as a Vite project (`npm run build`, output `dist`) with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_PORTAL_NAME` environment variables.
@@ -108,6 +107,7 @@ src/lib/supabase.ts               Supabase browser client
 src/types.ts                      Database record types
 src/styles.css                    Responsive sea-coloured theme
 supabase/schema.sql               Tables, roles, RLS policies, private storage
-supabase/migration-*.sql          Username login, daily pages, homework
+supabase/migration-*.sql          Username login, daily pages, homework,
+                                  countdown settings, note audiences
 supabase/functions/notify-teacher  Homework-submission email notifications
 ```

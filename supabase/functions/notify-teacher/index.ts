@@ -1,6 +1,6 @@
-// Supabase Edge Function: emails Kristine when a reschedule request or
-// homework submission is created/updated. Triggered by Database Webhooks
-// on reschedule_requests and homework_submissions (INSERT + UPDATE).
+// Supabase Edge Function: emails the teacher when a homework submission
+// is created/updated. Triggered by a Database Webhook on
+// homework_submissions (INSERT + UPDATE).
 // Secrets needed: RESEND_API_KEY. Optional: NOTIFY_EMAIL.
 Deno.serve(async (req) => {
   const payload = await req.json().catch(() => ({}));
