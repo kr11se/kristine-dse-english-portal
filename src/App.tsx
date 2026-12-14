@@ -3,8 +3,8 @@ import type { Session } from '@supabase/supabase-js';
 import { isSupabaseConfigured, portalName, supabase } from './lib/supabase';
 import type { DailyEntry, Feedback, HomeworkAssignment, HomeworkSubmission, Lesson, Profile, RescheduleRequest, Resource, Student, TodoItem } from './types';
 
-type TeacherTab = 'overview' | 'students' | 'daily' | 'homework' | 'schedule' | 'notes' | 'feedback' | 'requests' | 'study';
-type StudentTab = 'home' | 'daily' | 'homework' | 'schedule' | 'notes' | 'feedback' | 'study';
+type TeacherTab = 'overview' | 'students' | 'daily' | 'homework' | 'schedule' | 'notes' | 'feedback' | 'requests' | 'study' | 'about';
+type StudentTab = 'home' | 'daily' | 'homework' | 'schedule' | 'notes' | 'feedback' | 'study' | 'about';
 type Tab = TeacherTab | StudentTab;
 
 const emptyStudentForm = {
@@ -931,6 +931,7 @@ export default function App() {
     ['homework', 'Homework'],
     ['notes', 'Notes'],
     ['feedback', 'Feedback'],
+    ['about', 'About'],
   ];
   const studentTabs: Array<[StudentTab, string]> = [
     ['home', 'Home'],
@@ -938,6 +939,7 @@ export default function App() {
     ['homework', 'Homework'],
     ['notes', 'My notes'],
     ['feedback', 'My feedback'],
+    ['about', 'About'],
   ];
 
   return (
@@ -970,7 +972,9 @@ export default function App() {
       {error && <div className="notice error">{error}</div>}
       {dataLoading && <div className="notice">Loading the latest portal data…</div>}
 
-      {isTeacher ? (
+      {tab === 'about' ? (
+        <AboutView />
+      ) : isTeacher ? (
         <TeacherView
           tab={tab as TeacherTab}
           setTab={setTab}
@@ -2033,6 +2037,44 @@ function StudentView(props: StudentViewProps) {
           {feedback.map((item) => <FeedbackCard key={item.id} item={item} openFile={openFile} />)}
           {feedback.length === 0 && <EmptyState text="No feedback published yet." />}
         </div>
+      </section>
+    </main>
+  );
+}
+
+function AboutView() {
+  return (
+    <main className="single-column">
+      <section className="panel">
+        <h2>About Kristine</h2>
+        <p className="muted">Diocesan Girls' School (DGS) Class of 2026 graduate. Now studying at the HKUST Business School and a member of a business consulting society.</p>
+        <h3>Results</h3>
+        <ul>
+          <li>DSE English 5** (5* in Reading, 5** in every other paper). In Secondary 4 my compositions scored only around 15 marks; by Secondary 6 my writing was used as a model essay by my teacher. You do not need fancy vocabulary to score highly.</li>
+          <li>DSE Chinese 5* (5*/5). Even on a bad day, sitting 12 reading passages almost without preparation, I still kept Reading at 5*.</li>
+          <li>IELTS 8.0/9.0 in Secondary 5, without preparation (Listening and Reading 8.5, Writing 7.5, Speaking 7.0).</li>
+          <li>Subject prizes in Chinese, Liberal Studies, Putonghua and Music, plus awards in English speech, Putonghua speech and science competitions. CV and transcripts available on request.</li>
+        </ul>
+        <h3>My path</h3>
+        <p>I came from a Band 3B primary school and got into a Band 1A secondary school. In Secondary 1 I ranked second in my form and transferred into Diocesan Girls' School. I know what it takes to climb, because I have done it myself.</p>
+        <h3>Languages</h3>
+        <p>Fluent in Putonghua, Cantonese and English. Putonghua is my mother tongue and I have lived in Beijing, so I can teach in Putonghua (普教中) if that suits you better.</p>
+        <h3>How I teach</h3>
+        <ul>
+          <li>I know the HKEAA's question-setting style well, and I have notes from top schools, major tutorial centres and my own making for you to learn from.</li>
+          <li>I mark papers the way a top-school student would: I point out common mistakes, build your exam mindset, and show you the fastest route to high marks.</li>
+          <li>Detailed composition marking with constructive comments. Strong in fast, accurate reading comprehension, composition outline planning and English speaking, with my own templates and notes.</li>
+          <li>My notes combine the insights of top scorers and senior schoolmates, with plenty of real top-school exam papers for practice.</li>
+          <li>Patient and responsible. I prepare every lesson and provide feedback, notes and exercises. We do not just drill past papers blindly; lessons are tailored to what you need.</li>
+          <li>I train humanities thinking skills: careful question reading, connecting ideas, and truly understanding instead of memorising by rote.</li>
+        </ul>
+        <h3>Experience</h3>
+        <ul>
+          <li>Three years of volunteering and tutoring experience.</li>
+          <li>I understand the difficulties mainland students face when transferring to the DSE. One Primary 6 student I tutored went on to Diocesan Girls' School, and I have tutored students in the elite class at Pui Kiu College who transferred from the mainland system.</li>
+        </ul>
+        <h3>Lessons</h3>
+        <p>Chinese and English, Secondary 4 to Secondary 6 (SBA guidance included for Secondary 6). Lessons are online via Tencent Meeting, Zoom or Google Meet, and I follow your progress closely throughout so you stay focused. You can message me on WeChat or WhatsApp with study questions any time. Feel free to ask me anything.</p>
       </section>
     </main>
   );
