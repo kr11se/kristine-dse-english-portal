@@ -235,6 +235,11 @@ function StudyEditor({ initialText, onSave }: { initialText: string; onSave: (te
   );
 }
 
+function resourceSiblings(resources: Resource[], resource: Resource) {
+  if (!resource.student_id) return [resource];
+  return resources.filter((item) => item.student_id && item.title === resource.title && item.paper === resource.paper && item.topic === resource.topic && item.description === resource.description && item.external_url === resource.external_url && item.file_name === resource.file_name && item.published === resource.published && Math.abs(new Date(item.created_at).getTime() - new Date(resource.created_at).getTime()) < 300000);
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -698,6 +703,19 @@ export default function App() {
     }
   }
 
+  async function deleteResource(resource: Resource) {
+    const siblings = resourceSiblings(resources, resource);
+    const audienceNote = siblings.length > 1 ? ` for all ${siblings.length} selected students` : '';
+    if (!window.confirm(`Delete ${resource.title}${audienceNote}? This cannot be undone.`)) return;
+    const { error: deleteError } = await supabase.from('resources').delete().in('id', siblings.map((item) => item.id));
+    if (deleteError) {
+      setError(deleteError.message);
+      return;
+    }
+    setMessage(`${resource.title} deleted.`);
+    await loadData();
+  }
+
   async function saveResource(event: FormEvent) {
     event.preventDefault();
     setError('');
@@ -739,12 +757,20 @@ export default function App() {
             : await supabase.from('resources').insert(payload);
           if (result.error) throw result.error;
         }
+        if (resourceForm.id && !resourceForm.groupIds.includes(resourceForm.id)) {
+          const { error } = await supabase.from('resources').delete().eq('id', resourceForm.id);
+          if (error) throw error;
+        }
         setMessage(resourceForm.id ? `Note updated for ${resourceForm.selectedStudents.length} selected student${resourceForm.selectedStudents.length === 1 ? '' : 's'}.` : `Note published to ${resourceForm.selectedStudents.length} student${resourceForm.selectedStudents.length === 1 ? '' : 's'}.`);
       } else {
         let fileFields = { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
+        const folder = resourceForm.target === 'shared' ? 'shared/resources' : resourceForm.target === 'S4' ? 'shared-s4/resources' : resourceForm.target === 'S5' ? 'shared-s5/resources' : resourceForm.target === 'S6' ? 'shared-s6/resources' : `students/${resourceForm.selectedStudents[0]}/resources`;
         if (resourceFile) {
-          const folder = resourceForm.target === 'shared' ? 'shared/resources' : resourceForm.target === 'S4' ? 'shared-s4/resources' : resourceForm.target === 'S5' ? 'shared-s5/resources' : resourceForm.target === 'S6' ? 'shared-s6/resources' : `students/${resourceForm.selectedStudents[0]}/resources`;
           fileFields = await uploadFile(resourceFile, folder);
+        } else if (resourceForm.id && fileFields.storage_path && !fileFields.storage_path.startsWith(`${folder}/`)) {
+          const newPath = `${folder}/${Date.now()}-${fileFields.file_name || 'file'}`;
+          const { error: copyError } = await supabase.storage.from('student-files').copy(fileFields.storage_path, newPath);
+          if (!copyError) fileFields = { ...fileFields, storage_path: newPath };
         }
         const payload = {
           ...base, ...fileFields,
@@ -755,6 +781,11 @@ export default function App() {
           ? await supabase.from('resources').update(payload).eq('id', resourceForm.id)
           : await supabase.from('resources').insert(payload);
         if (result.error) throw result.error;
+        const otherGroupIds = resourceForm.groupIds.filter((id) => id !== resourceForm.id);
+        if (otherGroupIds.length) {
+          const { error } = await supabase.from('resources').delete().in('id', otherGroupIds);
+          if (error) throw error;
+        }
         setMessage(resourceForm.id ? 'Note/resource updated.' : 'Note/resource published.');
       }
       setResourceForm(emptyResourceForm);
@@ -1057,6 +1088,7 @@ export default function App() {
           saveStudent={saveStudent}
           saveLesson={saveLesson}
           saveResource={saveResource}
+          deleteResource={deleteResource}
           saveFeedback={saveFeedback}
           deleteRecord={deleteRecord}
           decideRequest={decideRequest}
@@ -1328,6 +1360,7 @@ type TeacherViewProps = {
   saveStudent: (event: FormEvent) => Promise<void>;
   saveLesson: (event: FormEvent) => Promise<void>;
   saveResource: (event: FormEvent) => Promise<void>;
+  deleteResource: (resource: Resource) => Promise<void>;
   saveFeedback: (event: FormEvent) => Promise<void>;
   deleteRecord: (table: 'students' | 'lessons' | 'resources' | 'feedback' | 'daily_entries' | 'todo_items' | 'homework_assignments' | 'homework_submissions', id: string, label: string) => Promise<void>;
   decideRequest: (request: RescheduleRequest, decision: 'approved' | 'declined') => Promise<void>;
@@ -1339,7 +1372,7 @@ function TeacherView(props: TeacherViewProps) {
     tab, setTab, profiles, accountLinks, students, lessons, upcomingLessons, resources, feedback, requests, dailyEntries, todos, dailyForm, setDailyForm, saveDaily, toggleTodo, homework, submissions, homeworkForm, setHomeworkForm, saveHomework, reviewDrafts, setReviewDrafts, reviewSubmission, settings, countdownForm, setCountdownForm, saveCountdown, saveStudyContent, studentById,
     studentForm, setStudentForm, lessonForm, setLessonForm, resourceForm, setResourceForm,
     resourceFile, setResourceFile, feedbackForm, setFeedbackForm, feedbackFile, setFeedbackFile,
-    requestReplies, setRequestReplies, approveProfile, deletePendingProfile, resetStudentClaim, saveStudent, saveLesson, saveResource, saveFeedback,
+    requestReplies, setRequestReplies, approveProfile, deletePendingProfile, resetStudentClaim, saveStudent, saveLesson, saveResource, deleteResource, saveFeedback,
     deleteRecord, decideRequest, openFile,
   } = props;
   const activeStudents = students.filter((student) => student.active);
@@ -1706,7 +1739,7 @@ function TeacherView(props: TeacherViewProps) {
         <section className="panel">
           <h2>Notes & resources</h2>
           <div className="card-list">
-            {resources.filter((resource, index) => !resource.student_id || resources.findIndex((item) => item.student_id && item.title === resource.title && item.paper === resource.paper && item.topic === resource.topic && item.description === resource.description && item.external_url === resource.external_url && item.file_name === resource.file_name && item.published === resource.published && Math.abs(new Date(item.created_at).getTime() - new Date(resource.created_at).getTime()) < 300000) === index).map((resource) => (
+            {resources.filter((resource, index) => !resource.student_id || resources.findIndex((item) => resourceSiblings(resources, resource).some((sibling) => sibling.id === item.id)) === index).map((resource) => (
               <ResourceCard
                 key={resource.id}
                 resource={resource}
@@ -1715,7 +1748,7 @@ function TeacherView(props: TeacherViewProps) {
                 actions={(
                   <>
                     <button className="secondary-button" type="button" onClick={() => {
-                      const siblings = resource.student_id ? resources.filter((item) => item.student_id && item.title === resource.title && item.paper === resource.paper && item.topic === resource.topic && item.description === resource.description && item.external_url === resource.external_url && item.file_name === resource.file_name && item.published === resource.published && Math.abs(new Date(item.created_at).getTime() - new Date(resource.created_at).getTime()) < 300000) : [];
+                      const siblings = resource.student_id ? resourceSiblings(resources, resource) : [];
                       setResourceForm({
                       id: resource.id,
                       target: resource.student_id ? 'selected' : (resource.audience === 'S4' || resource.audience === 'S5' || resource.audience === 'S6' ? resource.audience : 'shared'),
@@ -1731,7 +1764,7 @@ function TeacherView(props: TeacherViewProps) {
                       published: resource.published,
                       });
                     }}>Edit</button>
-                    <button className="danger-button" type="button" onClick={() => void deleteRecord('resources', resource.id, resource.title)}>Delete</button>
+                    <button className="danger-button" type="button" onClick={() => void deleteResource(resource)}>Delete</button>
                   </>
                 )}
               />
