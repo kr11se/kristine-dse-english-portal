@@ -36,6 +36,7 @@ const emptyResourceForm = {
   id: '',
   target: 'shared',
   selectedStudents: [] as string[],
+  groupIds: [] as string[],
   title: '',
   paper: '',
   topic: '',
@@ -711,17 +712,34 @@ export default function App() {
         published: resourceForm.published,
         created_by: profile?.id,
       };
-      if (resourceForm.target === 'selected' && !resourceForm.id) {
+      if (resourceForm.target === 'selected') {
         if (resourceForm.selectedStudents.length === 0) throw new Error('Select at least one student.');
-        const rows = [];
-        for (const studentId of resourceForm.selectedStudents) {
-          let fileFields = { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
-          if (resourceFile) fileFields = await uploadFile(resourceFile, `students/${studentId}/resources`);
-          rows.push({ ...base, ...fileFields, student_id: studentId, audience: 'individual' });
+        const existing = resources.filter((item) => resourceForm.groupIds.includes(item.id));
+        const byStudent = new Map(existing.map((item) => [item.student_id as string, item]));
+        const removed = existing.filter((item) => !resourceForm.selectedStudents.includes(item.student_id as string));
+        if (removed.length) {
+          const { error } = await supabase.from('resources').delete().in('id', removed.map((item) => item.id));
+          if (error) throw error;
         }
-        const { error } = await supabase.from('resources').insert(rows);
-        if (error) throw error;
-        setMessage(`Note published to ${rows.length} student${rows.length === 1 ? '' : 's'}.`);
+        for (const studentId of resourceForm.selectedStudents) {
+          const row = byStudent.get(studentId);
+          let fileFields = row
+            ? { storage_path: row.storage_path, file_name: row.file_name }
+            : { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
+          if (resourceFile) {
+            fileFields = await uploadFile(resourceFile, `students/${studentId}/resources`);
+          } else if (!row && fileFields.storage_path && !fileFields.storage_path.startsWith(`students/${studentId}/`)) {
+            const newPath = `students/${studentId}/resources/${Date.now()}-${fileFields.file_name || 'file'}`;
+            const { error: copyError } = await supabase.storage.from('student-files').copy(fileFields.storage_path, newPath);
+            if (!copyError) fileFields = { ...fileFields, storage_path: newPath };
+          }
+          const payload = { ...base, ...fileFields, student_id: studentId, audience: 'individual' };
+          const result = row
+            ? await supabase.from('resources').update(payload).eq('id', row.id)
+            : await supabase.from('resources').insert(payload);
+          if (result.error) throw result.error;
+        }
+        setMessage(resourceForm.id ? `Note updated for ${resourceForm.selectedStudents.length} selected student${resourceForm.selectedStudents.length === 1 ? '' : 's'}.` : `Note published to ${resourceForm.selectedStudents.length} student${resourceForm.selectedStudents.length === 1 ? '' : 's'}.`);
       } else {
         let fileFields = { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
         if (resourceFile) {
@@ -1688,7 +1706,7 @@ function TeacherView(props: TeacherViewProps) {
         <section className="panel">
           <h2>Notes & resources</h2>
           <div className="card-list">
-            {resources.map((resource) => (
+            {resources.filter((resource, index) => !resource.student_id || resources.findIndex((item) => item.student_id && item.title === resource.title && item.paper === resource.paper && item.topic === resource.topic && item.description === resource.description && item.external_url === resource.external_url && item.file_name === resource.file_name && item.published === resource.published && Math.abs(new Date(item.created_at).getTime() - new Date(resource.created_at).getTime()) < 300000) === index).map((resource) => (
               <ResourceCard
                 key={resource.id}
                 resource={resource}
@@ -1696,10 +1714,13 @@ function TeacherView(props: TeacherViewProps) {
                 openFile={openFile}
                 actions={(
                   <>
-                    <button className="secondary-button" type="button" onClick={() => setResourceForm({
+                    <button className="secondary-button" type="button" onClick={() => {
+                      const siblings = resource.student_id ? resources.filter((item) => item.student_id && item.title === resource.title && item.paper === resource.paper && item.topic === resource.topic && item.description === resource.description && item.external_url === resource.external_url && item.file_name === resource.file_name && item.published === resource.published && Math.abs(new Date(item.created_at).getTime() - new Date(resource.created_at).getTime()) < 300000) : [];
+                      setResourceForm({
                       id: resource.id,
                       target: resource.student_id ? 'selected' : (resource.audience === 'S4' || resource.audience === 'S5' || resource.audience === 'S6' ? resource.audience : 'shared'),
-                      selectedStudents: resource.student_id ? [resource.student_id] : [],
+                      selectedStudents: siblings.map((item) => item.student_id as string),
+                      groupIds: siblings.map((item) => item.id),
                       title: resource.title,
                       paper: resource.paper || '',
                       topic: resource.topic || '',
@@ -1708,7 +1729,8 @@ function TeacherView(props: TeacherViewProps) {
                       storage_path: resource.storage_path || '',
                       file_name: resource.file_name || '',
                       published: resource.published,
-                    })}>Edit</button>
+                      });
+                    }}>Edit</button>
                     <button className="danger-button" type="button" onClick={() => void deleteRecord('resources', resource.id, resource.title)}>Delete</button>
                   </>
                 )}
