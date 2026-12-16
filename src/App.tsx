@@ -1692,7 +1692,7 @@ function TeacherView(props: TeacherViewProps) {
               <ResourceCard
                 key={resource.id}
                 resource={resource}
-                targetLabel={resource.student_id ? studentById.get(resource.student_id)?.display_name : resource.audience === 'S4' ? 'S4 only' : resource.audience === 'S5' ? 'S5 only' : resource.audience === 'S6' ? 'S6 only' : 'All active students'}
+                targetLabel={resource.student_id ? 'Selected students' : resource.audience === 'S4' ? 'S4 only' : resource.audience === 'S5' ? 'S5 only' : resource.audience === 'S6' ? 'S6 only' : 'All active students'}
                 openFile={openFile}
                 actions={(
                   <>
