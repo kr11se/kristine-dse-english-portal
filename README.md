@@ -20,7 +20,7 @@ So I made one link, with one account per student:
 - **Home**: their personal meeting link with a Join lesson button, a 2027 DSE countdown (Speaking, plus Paper 1 / Paper 2 / Paper 3 under Written Exams), latest feedback and latest notes
 - **今次 (This lesson)**: what we learned this lesson （今次學習內容）, my summary （今次總結） and a to-do checklist they can tick off and add to
 - **Homework**: assignments with due dates. They submit writing, a link or a file, can resubmit to update it, and see my comment and reviewed status
-- **My notes**: searchable notes, shown only to the right people (everyone, S4/S5/S6 only, or one student)
+- **My notes**: searchable notes, shown only to the right people (everyone, S4/S5/S6 only, or specific students I select)
 - **My feedback**: their private feedback history, with score, strengths, corrections, next targets and marked work
 - **About**: a short introduction about me, my background, results, teaching approach and lesson arrangements. No prices listed
 - **Three languages**: 简体中文 / 繁體中文 / English switcher at the bottom right, remembered per device. I teach in Simplified Chinese, but not everyone reads it, so students can pick
@@ -31,7 +31,7 @@ So I made one link, with one account per student:
 - **Students**: pre-registered usernames, form level, target grade (for my own use only, never shown to students), personal meeting link, private notes, filters by form level and target grade, access reset, and cleanup of unmatched accounts
 - **今次 Daily**: each student's learning content, summary and to-dos for the lesson
 - **Homework**: assign to one student or everyone, review submissions, comment, mark reviewed. I get an email every time someone submits or resubmits, which is honestly the notification I care about most
-- **Notes**: publish by audience (all / S4 / S5 / S6 / individual), with links and private file uploads
+- **Notes**: publish by audience (all / S4 / S5 / S6 / selected students, tick as many as needed), with links and private file uploads
 - **Feedback**: structured and private, per student
 - **About**: preview of the introduction students see
 

@@ -35,6 +35,7 @@ const emptyLessonForm = {
 const emptyResourceForm = {
   id: '',
   target: 'shared',
+  selectedStudents: [] as string[],
   title: '',
   paper: '',
   topic: '',
@@ -701,33 +702,45 @@ export default function App() {
     setError('');
     setMessage('');
     try {
-      let fileFields = {
-        storage_path: cleanOptional(resourceForm.storage_path),
-        file_name: cleanOptional(resourceForm.file_name),
-      };
-      if (resourceFile) {
-        const folder = resourceForm.target === 'shared' ? 'shared/resources' : resourceForm.target === 'S4' ? 'shared-s4/resources' : resourceForm.target === 'S5' ? 'shared-s5/resources' : resourceForm.target === 'S6' ? 'shared-s6/resources' : `students/${resourceForm.target}/resources`;
-        fileFields = await uploadFile(resourceFile, folder);
-      }
-      const payload = {
-        student_id: ['shared','S4','S5','S6'].includes(resourceForm.target) ? null : resourceForm.target,
-        audience: resourceForm.target === 'shared' ? 'all' : ['S4','S5','S6'].includes(resourceForm.target) ? resourceForm.target : 'individual',
+      const base = {
         title: resourceForm.title.trim(),
         paper: cleanOptional(resourceForm.paper),
         topic: cleanOptional(resourceForm.topic),
         description: cleanOptional(resourceForm.description),
         external_url: validateOptionalUrl(resourceForm.external_url, 'Resource link'),
-        ...fileFields,
         published: resourceForm.published,
         created_by: profile?.id,
       };
-      const result = resourceForm.id
-        ? await supabase.from('resources').update(payload).eq('id', resourceForm.id)
-        : await supabase.from('resources').insert(payload);
-      if (result.error) throw result.error;
+      if (resourceForm.target === 'selected' && !resourceForm.id) {
+        if (resourceForm.selectedStudents.length === 0) throw new Error('Select at least one student.');
+        const rows = [];
+        for (const studentId of resourceForm.selectedStudents) {
+          let fileFields = { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
+          if (resourceFile) fileFields = await uploadFile(resourceFile, `students/${studentId}/resources`);
+          rows.push({ ...base, ...fileFields, student_id: studentId, audience: 'individual' });
+        }
+        const { error } = await supabase.from('resources').insert(rows);
+        if (error) throw error;
+        setMessage(`Note published to ${rows.length} student${rows.length === 1 ? '' : 's'}.`);
+      } else {
+        let fileFields = { storage_path: cleanOptional(resourceForm.storage_path), file_name: cleanOptional(resourceForm.file_name) };
+        if (resourceFile) {
+          const folder = resourceForm.target === 'shared' ? 'shared/resources' : resourceForm.target === 'S4' ? 'shared-s4/resources' : resourceForm.target === 'S5' ? 'shared-s5/resources' : resourceForm.target === 'S6' ? 'shared-s6/resources' : `students/${resourceForm.selectedStudents[0]}/resources`;
+          fileFields = await uploadFile(resourceFile, folder);
+        }
+        const payload = {
+          ...base, ...fileFields,
+          student_id: resourceForm.target === 'selected' ? resourceForm.selectedStudents[0] || null : null,
+          audience: resourceForm.target === 'shared' ? 'all' : ['S4','S5','S6'].includes(resourceForm.target) ? resourceForm.target : 'individual',
+        };
+        const result = resourceForm.id
+          ? await supabase.from('resources').update(payload).eq('id', resourceForm.id)
+          : await supabase.from('resources').insert(payload);
+        if (result.error) throw result.error;
+        setMessage(resourceForm.id ? 'Note/resource updated.' : 'Note/resource published.');
+      }
       setResourceForm(emptyResourceForm);
       setResourceFile(null);
-      setMessage(resourceForm.id ? 'Note/resource updated.' : 'Note/resource published.');
       await loadData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the note/resource.');
@@ -1632,7 +1645,7 @@ function TeacherView(props: TeacherViewProps) {
       <main className="two-column">
         <section className="panel form-panel">
           <h2>{resourceForm.id ? 'Edit note/resource' : 'Publish note/resource'}</h2>
-          <p className="muted small">Share with all active students, S4 only, S5 only, S6 only, or assign it privately to one student. (Set each student's form level to S4/S5/S6 in Students.) You can add a link, upload a file, or both.</p>
+          <p className="muted small">Share with all active students, S4 only, S5 only, S6 only, or select specific students. (Set each student's form level to S4/S5/S6 in Students.) You can add a link, upload a file, or both.</p>
           <form className="stack-form" onSubmit={saveResource}>
             <label>Visible to
               <select value={resourceForm.target} onChange={(e) => setResourceForm({ ...resourceForm, target: e.target.value })}>
@@ -1640,9 +1653,21 @@ function TeacherView(props: TeacherViewProps) {
                 <option value="S4">S4 students only</option>
                 <option value="S5">S5 students only</option>
                 <option value="S6">S6 students only</option>
-                {activeStudents.map((student) => <option key={student.id} value={student.id}>{student.display_name} only</option>)}
+                <option value="selected">Selected students</option>
               </select>
             </label>
+            {resourceForm.target === 'selected' && (
+              <fieldset className="stack-form">
+                <legend>Select students</legend>
+                {activeStudents.map((student) => (
+                  <label key={student.id} className="checkbox-label">
+                    <input type="checkbox" checked={resourceForm.selectedStudents.includes(student.id)} onChange={(e) => setResourceForm({ ...resourceForm, selectedStudents: e.target.checked ? [...resourceForm.selectedStudents, student.id] : resourceForm.selectedStudents.filter((id) => id !== student.id) })} />
+                    {student.display_name}{student.form_level ? ` (${student.form_level})` : ''}
+                  </label>
+                ))}
+                {activeStudents.length === 0 && <p className="small muted">No active students yet.</p>}
+              </fieldset>
+            )}
             <label>Title<input required value={resourceForm.title} onChange={(e) => setResourceForm({ ...resourceForm, title: e.target.value })} /></label>
             <div className="form-row">
               <label>Paper<input placeholder="Paper 1 / 2 / 3 / 4" value={resourceForm.paper} onChange={(e) => setResourceForm({ ...resourceForm, paper: e.target.value })} /></label>
@@ -1673,7 +1698,8 @@ function TeacherView(props: TeacherViewProps) {
                   <>
                     <button className="secondary-button" type="button" onClick={() => setResourceForm({
                       id: resource.id,
-                      target: resource.student_id || (resource.audience === 'S4' || resource.audience === 'S5' || resource.audience === 'S6' ? resource.audience : 'shared'),
+                      target: resource.student_id ? 'selected' : (resource.audience === 'S4' || resource.audience === 'S5' || resource.audience === 'S6' ? resource.audience : 'shared'),
+                      selectedStudents: resource.student_id ? [resource.student_id] : [],
                       title: resource.title,
                       paper: resource.paper || '',
                       topic: resource.topic || '',
