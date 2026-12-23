@@ -29,7 +29,7 @@ So I made one link, with one account per student:
 
 - **Overview**: student counts and the 2027 DSE countdown dates, which I can edit (Speaking and each paper separately)
 - **Students**: pre-registered usernames, form level, target grade (for my own use only, never shown to students), personal meeting link, private notes, filters by form level and target grade, access reset, and cleanup of unmatched accounts
-- **今次 Daily**: each student's learning content, summary and to-dos for the lesson
+- **今次 Daily**: select the students who should see it, then write the learning content, summary and to-dos for the lesson
 - **Homework**: assign to one student or everyone, review submissions, comment, mark reviewed. I get an email every time someone submits or resubmits, which is honestly the notification I care about most
 - **Notes**: publish by audience (all / S4 / S5 / S6 / selected students, tick as many as needed), with links and private file uploads
 - **Feedback**: structured and private, per student
