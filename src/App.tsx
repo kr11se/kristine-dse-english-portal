@@ -63,7 +63,7 @@ const emptyFeedbackForm = {
 
 function todayHK() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Hong_Kong' }).format(new Date()); }
 const emptyHomeworkForm = { id: '', target: 'shared', title: '', instructions: '', due_date: '', published: true };
-const emptyDailyForm = { id: '', student_id: '', selectedStudents: [] as string[], groupIds: [] as string[], entry_date: todayHK(), learning_content: '', summary: '', todos: '', published: true };
+const emptyDailyForm = { id: '', student_id: '', entry_date: todayHK(), learning_content: '', summary: '', todos: '', published: true };
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat('en-HK', {
     timeZone: 'Asia/Hong_Kong',
@@ -535,41 +535,21 @@ export default function App() {
   async function saveDaily(event: FormEvent) {
     event.preventDefault(); setError(''); setMessage('');
     try {
-      const selected = dailyForm.selectedStudents.length ? dailyForm.selectedStudents : (dailyForm.student_id ? [dailyForm.student_id] : []);
-      if (!selected.length) throw new Error('Select at least one student.');
-      const existing = dailyEntries.filter((item) => dailyForm.groupIds.includes(item.id));
-      const byStudent = new Map(existing.map((item) => [item.student_id, item]));
-      const removed = existing.filter((item) => !selected.includes(item.student_id));
-      if (removed.length) {
-        const { error } = await supabase.from('daily_entries').delete().in('id', removed.map((item) => item.id));
-        if (error) throw error;
-      }
-      for (const studentId of selected) {
-        const payload = { student_id: studentId, entry_date: dailyForm.entry_date, learning_content: cleanOptional(dailyForm.learning_content), summary: cleanOptional(dailyForm.summary), published: dailyForm.published, updated_at: new Date().toISOString() };
-        const row = byStudent.get(studentId);
-        const result = row
-          ? await supabase.from('daily_entries').update(payload).eq('id', row.id)
-          : await supabase.from('daily_entries').upsert(payload, { onConflict: 'student_id,entry_date' });
-        if (result.error) throw result.error;
-      }
+      if (!dailyForm.student_id) throw new Error('Choose a student.');
+      const payload = { student_id: dailyForm.student_id, entry_date: dailyForm.entry_date, learning_content: cleanOptional(dailyForm.learning_content), summary: cleanOptional(dailyForm.summary), published: dailyForm.published, updated_at: new Date().toISOString() };
+      const result = dailyForm.id
+        ? await supabase.from('daily_entries').update(payload).eq('id', dailyForm.id)
+        : await supabase.from('daily_entries').upsert(payload, { onConflict: 'student_id,entry_date' });
+      if (result.error) throw result.error;
       const lines = dailyForm.todos.split('\n').map((line) => line.trim()).filter(Boolean);
       if (lines.length) {
-        const { error: todoError } = await supabase.from('todo_items').insert(selected.flatMap((studentId) => lines.map((title) => ({ student_id: studentId, entry_date: dailyForm.entry_date, title }))));
+        const { error: todoError } = await supabase.from('todo_items').insert(lines.map((title) => ({ student_id: dailyForm.student_id, entry_date: dailyForm.entry_date, title })));
         if (todoError) throw todoError;
       }
-      setDailyForm({ ...emptyDailyForm, entry_date: dailyForm.entry_date });
-      setMessage(`Daily page saved for ${selected.length} selected student${selected.length === 1 ? '' : 's'}. They can see it in 今次.`);
+      setDailyForm({ ...emptyDailyForm, student_id: dailyForm.student_id, entry_date: dailyForm.entry_date });
+      setMessage('Daily page saved. The student can see it in 今次.');
       await loadData();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'Could not save the daily page.'); }
-  }
-
-  async function deleteDailyGroup(entry: DailyEntry) {
-    const siblings = dailyEntries.filter((item) => item.entry_date === entry.entry_date && item.learning_content === entry.learning_content && item.summary === entry.summary && item.published === entry.published && Math.abs(new Date(item.created_at).getTime() - new Date(entry.created_at).getTime()) < 300000);
-    if (!window.confirm(`Delete this daily page for ${siblings.length} selected student${siblings.length === 1 ? '' : 's'}? This cannot be undone.`)) return;
-    const { error } = await supabase.from('daily_entries').delete().in('id', siblings.map((item) => item.id));
-    if (error) { setError(error.message); return; }
-    setMessage('Daily page deleted.');
-    await loadData();
   }
 
   async function toggleTodo(todo: TodoItem) {
@@ -1073,7 +1053,6 @@ export default function App() {
           dailyForm={dailyForm}
           setDailyForm={setDailyForm}
           saveDaily={saveDaily}
-          deleteDailyGroup={deleteDailyGroup}
           toggleTodo={toggleTodo}
           homework={homework}
           submissions={submissions}
@@ -1346,7 +1325,6 @@ type TeacherViewProps = {
   dailyForm: typeof emptyDailyForm;
   setDailyForm: (value: typeof emptyDailyForm) => void;
   saveDaily: (event: FormEvent) => Promise<void>;
-  deleteDailyGroup: (entry: DailyEntry) => Promise<void>;
   homework: HomeworkAssignment[];
   submissions: HomeworkSubmission[];
   homeworkForm: typeof emptyHomeworkForm;
@@ -1391,13 +1369,15 @@ type TeacherViewProps = {
 
 function TeacherView(props: TeacherViewProps) {
   const {
-    tab, setTab, profiles, accountLinks, students, lessons, upcomingLessons, resources, feedback, requests, dailyEntries, todos, dailyForm, setDailyForm, saveDaily, deleteDailyGroup, toggleTodo, homework, submissions, homeworkForm, setHomeworkForm, saveHomework, reviewDrafts, setReviewDrafts, reviewSubmission, settings, countdownForm, setCountdownForm, saveCountdown, saveStudyContent, studentById,
+    tab, setTab, profiles, accountLinks, students, lessons, upcomingLessons, resources, feedback, requests, dailyEntries, todos, dailyForm, setDailyForm, saveDaily, toggleTodo, homework, submissions, homeworkForm, setHomeworkForm, saveHomework, reviewDrafts, setReviewDrafts, reviewSubmission, settings, countdownForm, setCountdownForm, saveCountdown, saveStudyContent, studentById,
     studentForm, setStudentForm, lessonForm, setLessonForm, resourceForm, setResourceForm,
     resourceFile, setResourceFile, feedbackForm, setFeedbackForm, feedbackFile, setFeedbackFile,
     requestReplies, setRequestReplies, approveProfile, deletePendingProfile, resetStudentClaim, saveStudent, saveLesson, saveResource, deleteResource, saveFeedback,
     deleteRecord, decideRequest, openFile,
   } = props;
   const activeStudents = students.filter((student) => student.active);
+  const [dailyStudentFilter, setDailyStudentFilter] = useState('');
+  const visibleDailyEntries = dailyStudentFilter ? dailyEntries.filter((entry) => entry.student_id === dailyStudentFilter) : dailyEntries;
   const pendingRequests = requests.filter((request) => request.status === 'pending');
   const linkedProfileIds = new Set([...students.map((student) => student.profile_id).filter(Boolean), ...accountLinks.map((link) => link.profile_id)]);
   const pendingProfiles = profiles.filter((item) => item.role === 'student' && !linkedProfileIds.has(item.id));
@@ -1555,18 +1535,9 @@ function TeacherView(props: TeacherViewProps) {
       <main className="two-column">
         <section className="panel form-panel">
           <h2>{dailyForm.id ? 'Edit daily page' : '今次學習內容 + 總結'}</h2>
-          <p className="muted small">Select the students who should see this, then write the 今次學習內容 and 今次總結 and add to-dos (one per line). Each selected student sees it in their 今次 tab and ticks their own to-dos.</p>
+          <p className="muted small">Write each student's 今次學習內容 and 今次總結, and add to-dos (one per line). The student sees it in their 今次 tab and ticks the to-dos.</p>
           <form className="stack-form" onSubmit={saveDaily}>
-            <fieldset className="stack-form">
-              <legend>Select students</legend>
-              {activeStudents.map((student) => (
-                <label key={student.id} className="checkbox-label">
-                  <input type="checkbox" checked={dailyForm.selectedStudents.includes(student.id)} onChange={(e) => setDailyForm({ ...dailyForm, selectedStudents: e.target.checked ? [...dailyForm.selectedStudents, student.id] : dailyForm.selectedStudents.filter((id) => id !== student.id) })} />
-                  {student.display_name}{student.form_level ? ` (${student.form_level})` : ''}
-                </label>
-              ))}
-              {activeStudents.length === 0 && <p className="small muted">No active students yet.</p>}
-            </fieldset>
+            <label>Student<select required value={dailyForm.student_id} onChange={(e) => setDailyForm({ ...dailyForm, student_id: e.target.value })}><option value="">Choose a student</option>{activeStudents.map((student) => <option key={student.id} value={student.id}>{student.display_name}</option>)}</select></label>
             <label>Date<input type="date" required value={dailyForm.entry_date} onChange={(e) => setDailyForm({ ...dailyForm, entry_date: e.target.value })} /></label>
             <label>今次學習內容<textarea rows={5} placeholder="Today we covered Paper 1 inference questions…" value={dailyForm.learning_content} onChange={(e) => setDailyForm({ ...dailyForm, learning_content: e.target.value })} /></label>
             <label>今次總結<textarea rows={5} placeholder="Strong at locating evidence; watch out for…" value={dailyForm.summary} onChange={(e) => setDailyForm({ ...dailyForm, summary: e.target.value })} /></label>
@@ -1576,24 +1547,25 @@ function TeacherView(props: TeacherViewProps) {
           </form>
         </section>
         <section className="panel">
-          <h2>Daily pages ({dailyEntries.length})</h2>
+          <h2>Daily pages ({visibleDailyEntries.length} of {dailyEntries.length})</h2>
+          <label>Show student<select value={dailyStudentFilter} onChange={(e) => setDailyStudentFilter(e.target.value)}><option value="">All students</option>{students.map((student) => <option key={student.id} value={student.id}>{student.display_name}</option>)}</select></label>
           <div className="card-list">
-            {dailyEntries.filter((entry, index) => dailyEntries.findIndex((item) => item.entry_date === entry.entry_date && item.learning_content === entry.learning_content && item.summary === entry.summary && item.published === entry.published && Math.abs(new Date(item.created_at).getTime() - new Date(entry.created_at).getTime()) < 300000) === index).map((entry) => {
+            {visibleDailyEntries.map((entry) => {
               const entryTodos = todos.filter((todo) => todo.student_id === entry.student_id && todo.entry_date === entry.entry_date);
               return (
                 <article className="card" key={entry.id}>
-                  <div className="card-topline"><span className="pill">{entry.entry_date}</span><span className="pill soft">Selected students</span>{!entry.published && <span className="pill status-cancelled">draft</span>}</div>
+                  <div className="card-topline"><span className="pill">{entry.entry_date}</span><span className="pill soft">{studentById.get(entry.student_id)?.display_name || 'Student'}</span>{!entry.published && <span className="pill status-cancelled">draft</span>}</div>
                   {entry.learning_content && <><h3>今次學習內容</h3><p style={{ whiteSpace: 'pre-wrap' }}>{entry.learning_content}</p></>}
                   {entry.summary && <><h3>今次總結</h3><p style={{ whiteSpace: 'pre-wrap' }}>{entry.summary}</p></>}
                   {entryTodos.length > 0 && <><h3>To-do ({entryTodos.filter((t) => t.done).length}/{entryTodos.length} done)</h3>{entryTodos.map((todo) => <label key={todo.id} className="checkbox-label"><input type="checkbox" checked={todo.done} onChange={() => void toggleTodo(todo)} /> <span style={{ textDecoration: todo.done ? 'line-through' : 'none' }}>{todo.title}</span></label>)}</>}
                   <div className="card-actions inline">
-                    <button className="secondary-button" type="button" onClick={() => { const siblings = dailyEntries.filter((item) => item.entry_date === entry.entry_date && item.learning_content === entry.learning_content && item.summary === entry.summary && item.published === entry.published && Math.abs(new Date(item.created_at).getTime() - new Date(entry.created_at).getTime()) < 300000); setDailyForm({ id: entry.id, student_id: entry.student_id, selectedStudents: siblings.map((item) => item.student_id), groupIds: siblings.map((item) => item.id), entry_date: entry.entry_date, learning_content: entry.learning_content || '', summary: entry.summary || '', todos: '', published: entry.published }); }}>Edit</button>
-                    <button className="danger-button" type="button" onClick={() => void deleteDailyGroup(entry)}>Delete</button>
+                    <button className="secondary-button" type="button" onClick={() => setDailyForm({ id: entry.id, student_id: entry.student_id, entry_date: entry.entry_date, learning_content: entry.learning_content || '', summary: entry.summary || '', todos: '', published: entry.published })}>Edit</button>
+                    <button className="danger-button" type="button" onClick={() => void deleteRecord('daily_entries', entry.id, entry.entry_date)}>Delete</button>
                   </div>
                 </article>
               );
             })}
-            {dailyEntries.length === 0 && <EmptyState text="No daily pages yet. Write the first one using the form." />}
+            {visibleDailyEntries.length === 0 && <EmptyState text={dailyStudentFilter ? 'No daily pages for this student yet.' : 'No daily pages yet. Write the first one using the form.'} />}
           </div>
         </section>
       </main>
